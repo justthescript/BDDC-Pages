@@ -231,7 +231,25 @@
 
     disconnectedCallback() {
       if (this._keyHandler) document.removeEventListener('keydown', this._keyHandler);
-      document.body.style.overflow = '';
+      this.unlockPageScroll();
+      if (this._modalHost) { this._modalHost.remove(); this._modalHost = null; }
+    }
+
+    lockPageScroll() {
+      if (this._scrollLocked) return;
+      this._scrollLocked = true;
+      const html = document.documentElement, body = document.body;
+      this._prevOverflow = [html.style.overflow, body.style.overflow];
+      html.style.overflow = 'hidden';
+      body.style.overflow = 'hidden';
+    }
+
+    unlockPageScroll() {
+      if (!this._scrollLocked) return;
+      this._scrollLocked = false;
+      const [h, b] = this._prevOverflow || ['', ''];
+      document.documentElement.style.overflow = h;
+      document.body.style.overflow = b;
     }
 
     // ── Initial shell (hero + filters + results placeholder) ──────────────
@@ -259,11 +277,33 @@
             ${this.skeletonHTML()}
           </section>
         </div>
+      `;
+      this.renderModalHost();
+    }
 
+    // The modal lives in its own shadow root attached directly to <body>.
+    // Wix wraps custom elements in containers that often carry CSS transforms,
+    // which turns `position: fixed` into "fixed to that container" — the popup
+    // then gets clipped or mis-sized, especially on phones. Portaling to <body>
+    // keeps it pinned to the real viewport.
+    renderModalHost() {
+      if (this._modalHost) this._modalHost.remove();
+      const host = document.createElement('div');
+      host.setAttribute('data-bddc-adoptable-modal', '');
+      host.style.cssText = 'position:relative;z-index:2147483000;display:block;width:0;height:0;';
+      const root = host.attachShadow({ mode: 'open' });
+      root.innerHTML = `
+        <style>${this.styles()}</style>
         <div class="modal-overlay" id="modal-overlay" aria-hidden="true">
-          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal-content"></div>
+          <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <button type="button" class="modal-close" data-action="close-modal" aria-label="Close">×</button>
+            <div class="modal-scroll" id="modal-content"></div>
+          </div>
         </div>
       `;
+      (document.body || document.documentElement).appendChild(host);
+      this._modalHost = host;
+      this._modalRoot = root;
     }
 
     filterCardHTML() {
@@ -403,7 +443,7 @@
       });
 
       // Modal close (delegated)
-      const overlay = root.getElementById('modal-overlay');
+      const overlay = this._modalRoot.getElementById('modal-overlay');
       overlay.addEventListener('click', (e) => {
         if (e.target === overlay || e.target.closest('[data-action="close-modal"]')) {
           this.closeModal();
@@ -419,6 +459,25 @@
         if (prev) { this.changeModalImage(-1); }
         if (dot)  { this.setModalImage(parseInt(dot.dataset.imgIdx, 10)); }
       });
+
+      // Swipe left/right on the photo to change images. Vertical swipes are
+      // left alone (touch-action: pan-y) so they scroll the pet info.
+      let touchX = null, touchY = null;
+      overlay.addEventListener('touchstart', (e) => {
+        if (!e.target.closest('.gallery-stage') || e.touches.length !== 1) { touchX = null; return; }
+        touchX = e.touches[0].clientX;
+        touchY = e.touches[0].clientY;
+      }, { passive: true });
+      overlay.addEventListener('touchend', (e) => {
+        if (touchX === null) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - touchX;
+        const dy = t.clientY - touchY;
+        touchX = null;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          this.changeModalImage(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
 
       // Card click (delegated) — open modal
       root.getElementById('results-section').addEventListener('click', (e) => {
@@ -616,20 +675,27 @@
     openModal(pet) {
       this.state.modalPet = pet;
       this.state.modalImageIdx = 0;
-      const overlay = this.shadowRoot.getElementById('modal-overlay');
-      const content = this.shadowRoot.getElementById('modal-content');
+      // Re-attach the portal if Wix re-rendered the page and dropped it.
+      if (!this._modalHost || !this._modalHost.isConnected) {
+        (document.body || document.documentElement).appendChild(this._modalHost);
+      }
+      const overlay = this._modalRoot.getElementById('modal-overlay');
+      const content = this._modalRoot.getElementById('modal-content');
       content.innerHTML = this.modalContentHTML(pet);
+      content.scrollTop = 0;
       overlay.classList.add('active');
       overlay.setAttribute('aria-hidden', 'false');
-      document.body.style.overflow = 'hidden';
+      this.lockPageScroll();
+      const closeBtn = this._modalRoot.querySelector('.modal-close');
+      if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 
     closeModal() {
-      const overlay = this.shadowRoot.getElementById('modal-overlay');
+      const overlay = this._modalRoot.getElementById('modal-overlay');
       overlay.classList.remove('active');
       overlay.setAttribute('aria-hidden', 'true');
       this.state.modalPet = null;
-      document.body.style.overflow = '';
+      this.unlockPageScroll();
     }
 
     setModalImage(idx) {
@@ -649,7 +715,7 @@
 
     refreshModalImage() {
       const p = this.state.modalPet;
-      const root = this.shadowRoot;
+      const root = this._modalRoot;
       const idx = this.state.modalImageIdx;
       const img = root.querySelector('.modal-main-img');
       if (img) img.src = p.images[idx];
@@ -688,7 +754,6 @@
         : '';
 
       return `
-        <button type="button" class="modal-close" data-action="close-modal" aria-label="Close">×</button>
         <div class="modal-grid">
           <div class="modal-gallery">
             <div class="gallery-stage">
@@ -1152,12 +1217,16 @@
           opacity: 0;
           visibility: hidden;
           transition: opacity .3s ease, visibility .3s ease;
-          z-index: 9999;
+          z-index: 2147483000;
           display: flex;
           align-items: center;
           justify-content: center;
           padding: 20px;
-          overflow-y: auto;
+          overflow: hidden;
+          overscroll-behavior: contain;
+          font-family: "Raleway", "Quicksand", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+          color: var(--ink);
+          -webkit-text-size-adjust: 100%;
         }
         .modal-overlay.active {
           opacity: 1;
@@ -1168,7 +1237,10 @@
           border-radius: 22px;
           width: 100%;
           max-width: 920px;
-          max-height: calc(100vh - 40px);
+          /* vh fallback first; dvh tracks the real visible area on phones
+             (excludes the browser toolbar), so the bottom never hides. */
+          max-height: min(760px, calc(100vh - 40px));
+          max-height: min(760px, calc(100dvh - 40px));
           box-shadow: 0 24px 60px rgba(0,0,0,0.35);
           transform: translateY(20px) scale(0.98);
           transition: transform .3s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1176,6 +1248,16 @@
           overflow: hidden;
           display: flex;
           flex-direction: column;
+        }
+        /* The ONE scrolling area in the popup. Photo + info scroll together,
+           so a swipe that starts on the photo still moves the info. */
+        .modal-scroll {
+          flex: 1 1 auto;
+          min-height: 0;
+          overflow-y: auto;
+          overflow-x: hidden;
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
         }
         .modal-overlay.active .modal { transform: translateY(0) scale(1); }
         .modal-close {
@@ -1205,26 +1287,36 @@
         .modal-grid {
           display: grid;
           grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-          overflow: auto;
-          flex: 1;
-          min-height: 0;
+          align-items: start;
         }
 
-        /* Modal gallery */
-        .modal-gallery { background: var(--pink-bg); position: relative; min-height: 320px; }
+        /* Modal gallery — on desktop the photo stays put on the left while
+           the info column scrolls past it. */
+        .modal-gallery {
+          background: var(--pink-bg);
+          position: sticky;
+          top: 0;
+          height: min(760px, calc(100vh - 40px));
+          height: min(760px, calc(100dvh - 40px));
+        }
         .gallery-stage {
           position: relative;
           width: 100%;
           height: 100%;
-          min-height: 360px;
           display: grid;
           place-items: center;
+          overflow: hidden;
+          touch-action: pan-y;
+          user-select: none;
+          -webkit-user-select: none;
         }
         .modal-main-img {
           width: 100%;
           height: 100%;
           object-fit: cover;
           display: block;
+          -webkit-user-drag: none;
+          pointer-events: none;
         }
         .gallery-arrow {
           position: absolute;
@@ -1285,7 +1377,8 @@
         /* Modal info */
         .modal-info {
           padding: 28px 32px 32px;
-          overflow-y: auto;
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
         .modal-name {
           margin: 0 0 4px;
@@ -1423,14 +1516,77 @@
             grid-template-columns: 1fr;
           }
           .filter-card { position: static; }
-          .modal-grid { grid-template-columns: 1fr; }
-          .modal-gallery { aspect-ratio: 4 / 3; min-height: 280px; }
-          .gallery-stage { min-height: 280px; }
+
+          /* Phone / small tablet: full-screen sheet, photo on top (capped so
+             the name + info are visible right away), info scrolls below it. */
+          .modal-overlay { padding: 0; align-items: stretch; }
+          .modal {
+            max-width: none;
+            height: 100vh;
+            height: 100dvh;
+            max-height: none;
+            border-radius: 0;
+            transform: translateY(24px);
+          }
+          .modal-overlay.active .modal { transform: translateY(0); }
+          .modal-grid { display: block; }
+          .modal-gallery {
+            position: relative;
+            height: auto;
+          }
+          .gallery-stage {
+            height: auto;
+            aspect-ratio: 4 / 3;
+            max-height: 42vh;
+            max-height: 42svh;
+            margin: 0 auto;
+          }
+          .modal-main-img { object-fit: contain; }
+          .modal-close {
+            top: max(10px, env(safe-area-inset-top));
+            right: 10px;
+            width: 44px;
+            height: 44px;
+            font-size: 28px;
+          }
+          .modal-close:hover { transform: none; }
+          .image-counter { top: auto; bottom: 12px; right: 12px; }
+          .gallery-dots { bottom: 16px; }
+          .gallery-arrow { width: 40px; height: 40px; font-size: 26px; }
+          .gallery-prev { left: 8px; }
+          .gallery-next { right: 8px; }
+          .modal-info { padding: 20px 20px 0; }
+          .modal-name { font-size: 28px; padding-right: 8px; }
+
+          /* Apply button stays pinned at the bottom of the screen. */
+          .modal-actions {
+            position: sticky;
+            bottom: 0;
+            margin: 8px -20px 0;
+            padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+            background: #fff;
+            border-top: 1px solid var(--pink-soft);
+            box-shadow: 0 -6px 16px rgba(0,0,0,0.06);
+            flex-wrap: nowrap;
+            z-index: 2;
+          }
+          .modal-actions .btn {
+            flex: 1 1 auto;
+            justify-content: center;
+            padding: 12px 14px;
+            text-align: center;
+          }
+          .modal-actions .btn-secondary { flex: 0 0 auto; }
+          .modal-actions .btn-primary:hover { transform: none; }
         }
         @media (max-width: 480px) {
-          .modal-info { padding: 22px 20px 24px; }
           .modal-attrs, .compat-grid { grid-template-columns: 1fr; }
-          .modal-actions .btn { width: 100%; justify-content: center; }
+          .modal-attrs { padding: 12px 14px; }
+          .modal-actions .btn { font-size: 14px; }
+        }
+        @media (max-width: 360px) {
+          .modal-actions { flex-wrap: wrap; }
+          .modal-actions .btn, .modal-actions .btn-secondary { flex: 1 1 100%; }
         }
       `;
     }
