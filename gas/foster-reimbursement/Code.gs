@@ -325,10 +325,12 @@ function sendNotification_(c, reference, fileLinks) {
     + '<p><a href="' + esc_(sheetUrl) + '">Open the reimbursement sheet</a></p>');
   MailApp.sendEmail({
     to: CONFIG.NOTIFY_EMAIL,
+    // Google only sends from this account's own address, so the foster's name is shown
+    // as the sender and Reply goes straight to the foster's email.
     replyTo: c.email,
     subject: 'Foster Reimbursement ' + money_(c.amount) + ' — ' + c.firstName + ' ' + c.lastName + ' (' + c.petName + ')',
     htmlBody: html,
-    name: "Big Dogs Don't Cry Rescue"
+    name: (c.firstName + ' ' + c.lastName).replace(/["<>,;]/g, '') + ' via Foster Form'
   });
 }
 
