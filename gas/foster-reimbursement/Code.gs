@@ -3,9 +3,12 @@
  * Google Apps Script web app (Code.gs)
  *
  * What it does
- *   - doGet() serves the BDDC-styled form (Form.html). It may be embedded in an iframe,
- *     so it can live on bigdogsdontcry.com/foster-reimbursement (see bddc-foster-reimbursement.js).
- *   - submitReimbursement() is called from the form. It:
+ *   - The form fosters see lives on the website: bddc-foster-reimbursement.js on
+ *     bigdogsdontcry.com/foster-reimbursement. It sends each submission here, to doPost().
+ *     Visitors never load a Google page, so being signed in to several Google accounts
+ *     (common on phones) can't stop the form from opening.
+ *   - doGet() still serves a standalone copy of the form (Form.html) as a backup link.
+ *   - submitReimbursement() handles each submission. It:
  *       1. Validates every field again on the server
  *       2. Saves the receipt files to a Google Drive folder
  *       3. Adds a row to a "Foster Reimbursements" Google Sheet
@@ -13,8 +16,10 @@
  *
  * Setup (one time)
  *   1. Go to https://script.google.com, signed in as the rescue's Google account, and create a new project.
- *   2. Paste this file into Code.gs. Add an HTML file named exactly "Form" and paste Form.html into it.
- *   3. Check the CONFIG block below (notification email, approver list).
+ *   2. Paste this file into Code.gs. Add an HTML file named exactly "Form" and paste Form.html into it
+ *      (only needed for the backup link).
+ *   3. Check the CONFIG block below (notification email, approver list). If you change the
+ *      approver list, change APPROVERS in bddc-foster-reimbursement.js to match.
  *   4. Run the setup() function once from the editor and approve the permissions it asks for.
  *      It creates the Drive folder and the Sheet and prints their links in the execution log.
  *      (To use an existing Sheet or folder, put its ID in CONFIG instead before running setup.)
@@ -56,6 +61,7 @@ const CONFIG = {
 
   MAX_FILES: 5,
   MAX_FILE_BYTES: 10 * 1024 * 1024, // 10 MB per file
+  MAX_TOTAL_BYTES: 30 * 1024 * 1024, // 30 MB per submission
   ALLOWED_MIME: /^(image\/|application\/pdf$)/
 };
 
@@ -80,6 +86,36 @@ function doGet() {
     .setTitle("Foster Reimbursement | Big Dogs Don't Cry")
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Receives submissions from the form on the website (bddc-foster-reimbursement.js).
+ * The body is JSON sent as text/plain, so the browser makes a simple request with no preflight.
+ * Always answers with JSON: { ok: true, reference } or { ok: false, error }.
+ */
+function doPost(e) {
+  let result;
+  try {
+    const body = e && e.postData && e.postData.contents;
+    if (!body) throw new Error('No form data was received.');
+    let data;
+    try {
+      data = JSON.parse(body);
+    } catch (err) {
+      throw new Error('The form data could not be read.');
+    }
+    // Spam trap: a hidden field real visitors never fill in
+    if (data && data.website) {
+      result = { ok: true, reference: 'FR-0' };
+    } else {
+      result = submitReimbursement(data);
+    }
+  } catch (err) {
+    console.error(err);
+    result = { ok: false, error: (err && err.message) || 'Something went wrong. Please try again.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ---------------------------------------------------------------- Setup */
@@ -129,7 +165,7 @@ function getFolder_() {
 /* ---------------------------------------------------------------- Submit */
 
 /**
- * Called from Form.html via google.script.run.
+ * Called by doPost() for the website form, and from Form.html via google.script.run.
  * @param {Object} data  { firstName, lastName, email, phone, petName, amount, method,
  *                         paymentAccount, mailingAddress, approvedBy, notes,
  *                         files: [{ name, mimeType, base64 }] }
@@ -219,6 +255,7 @@ function validate_(d) {
 
   if (c.files.length === 0) throw new Error('Please upload at least one receipt.');
   if (c.files.length > CONFIG.MAX_FILES) throw new Error('Please upload no more than ' + CONFIG.MAX_FILES + ' files.');
+  let total = 0;
   c.files = c.files.map(function (f) {
     const name = str(f && f.name, 120) || 'receipt';
     const mimeType = str(f && f.mimeType, 100);
@@ -226,6 +263,10 @@ function validate_(d) {
     if (!CONFIG.ALLOWED_MIME.test(mimeType)) throw new Error('"' + name + '" must be an image or a PDF.');
     if (base64.length * 0.75 > CONFIG.MAX_FILE_BYTES) {
       throw new Error('"' + name + '" is larger than ' + Math.round(CONFIG.MAX_FILE_BYTES / 1048576) + ' MB.');
+    }
+    total += base64.length * 0.75;
+    if (total > CONFIG.MAX_TOTAL_BYTES) {
+      throw new Error('Your receipts add up to more than ' + Math.round(CONFIG.MAX_TOTAL_BYTES / 1048576) + ' MB. Please send fewer or smaller files.');
     }
     return { name: name, mimeType: mimeType, base64: base64 };
   });
