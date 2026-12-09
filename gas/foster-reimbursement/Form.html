@@ -441,7 +441,9 @@
       /* ----- Tell the parent page (bigdogsdontcry.com) how tall we are ----- */
       function postHeight() {
         try {
-          window.top.postMessage({ type: 'bddc-foster-reimb-height', height: document.documentElement.scrollHeight }, '*');
+          // Measure the content itself: the frame's own height would only ever grow
+          var h = Math.ceil(document.body.getBoundingClientRect().height);
+          window.top.postMessage({ type: 'bddc-foster-reimb-height', height: h }, '*');
         } catch (e) {}
       }
       function scrollParentTop() {
