@@ -485,6 +485,7 @@ class BddcFooter extends HTMLElement {
                   <li><a href="https://airtable.com/embed/appWyR26n0mjaXNwu/shrodhuFKkzL5mCjX?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Adoption</a></li>
                   <li><a href="https://airtable.com/embed/apprlVtBQNP5OwGsI/shrVmvAUUQ6xCKMrf?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Foster</a></li>
                   <li><a href="https://airtable.com/embed/appqKxAMX4xyWWB4j/shrklnKjkfaVYmbV0?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Volunteer</a></li>
+                  <li><a href="https://www.bigdogsdontcry.com/foster-reimbursement" target="_top">Foster Reimbursement</a></li>
                 </ul>
               </div>
 
