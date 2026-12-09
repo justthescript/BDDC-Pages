@@ -30,7 +30,7 @@
 
 const CONFIG = {
   // Where new-submission notifications go (comma-separate several addresses)
-  NOTIFY_EMAIL: 'bigdogsdontcryrescue@gmail.com',
+  NOTIFY_EMAIL: 'Bigdogsdontcryrescue@gmail.com',
 
   // Leave blank to let setup() create them; or paste an existing ID
   SPREADSHEET_ID: '',

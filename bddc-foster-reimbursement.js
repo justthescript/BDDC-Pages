@@ -18,7 +18,7 @@
  */
 
 (function () {
-  const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/REPLACE_WITH_YOUR_DEPLOYED_GAS_URL/exec';
+  const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxwkT5hnnU_mQe2SpQTt70mO-KxIHBJSg3ceFONsqNvsrWMF1BNExESCkklkZZRoUSF/exec';
 
   class BDDCFosterReimbursement extends HTMLElement {
     connectedCallback() {
