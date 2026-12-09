@@ -19,7 +19,7 @@
 (function () {
   // Apps Script web app (Deploy → Manage deployments). Can be overridden with data-endpoint.
   const GAS_WEB_APP_URL =
-    'https://script.google.com/macros/s/AKfycbyl16xi7QI56AsIf2_CrgrohEMWHbFyUt69HarTLL7EuRDdk1QHkG4c4nMkkwdYkR95/exec';
+    'https://script.google.com/macros/s/AKfycbyDemNQfCZ3Nh19MMafz7AE3l4RcrxdkTzbVZht3UfYED8WGPmh1BpjVHXwWQy7BP0D/exec';
 
   // Keep in step with CONFIG.APPROVERS in Code.gs (the server only accepts names on its list)
   const APPROVERS = [
