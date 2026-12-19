@@ -652,6 +652,7 @@ class BddcHeader extends HTMLElement {
           display: flex;
           align-items: center;
           gap: 10px;
+          white-space: nowrap;
           padding: 10px 12px;
           color: var(--text);
           text-decoration: none;
@@ -1130,6 +1131,7 @@ class BddcHeader extends HTMLElement {
               </button>
               <div class="dropdown-menu" role="menu">
                 <a class="dropdown-link" href="https://airtable.com/embed/appWyR26n0mjaXNwu/shrodhuFKkzL5mCjX?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Adoption Application</a>
+                <a class="dropdown-link" href="https://board.bigdogsdontcry.com/other-application/" target="_blank" rel="noopener noreferrer">Small &amp; Other Animal Application</a>
                 <a class="dropdown-link" href="https://airtable.com/embed/apprlVtBQNP5OwGsI/shrVmvAUUQ6xCKMrf?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Foster Application</a>
                 <a class="dropdown-link" href="https://airtable.com/embed/appqKxAMX4xyWWB4j/shrklnKjkfaVYmbV0?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Volunteer Application</a>
               </div>
@@ -1233,6 +1235,7 @@ class BddcHeader extends HTMLElement {
               </button>
               <div class="mobile-submenu">
                 <a class="mobile-sublink" href="https://airtable.com/embed/appWyR26n0mjaXNwu/shrodhuFKkzL5mCjX?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Adoption Application</a>
+                <a class="mobile-sublink" href="https://board.bigdogsdontcry.com/other-application/" target="_blank" rel="noopener noreferrer">Small &amp; Other Animal Application</a>
                 <a class="mobile-sublink" href="https://airtable.com/embed/apprlVtBQNP5OwGsI/shrVmvAUUQ6xCKMrf?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Foster Application</a>
                 <a class="mobile-sublink" href="https://airtable.com/embed/appqKxAMX4xyWWB4j/shrklnKjkfaVYmbV0?backgroundColor=gray" target="_blank" rel="noopener noreferrer">Volunteer Application</a>
               </div>
